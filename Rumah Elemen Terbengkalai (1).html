@@ -1,0 +1,2015 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rumah Elemen Terbengkalai — Game Horor 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070709;
+      font-family: 'Inter', sans-serif;
+      color: #f4f4f5;
+      touch-action: none;
+    }
+
+    .font-horror {
+      font-family: 'Cinzel', serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+    }
+
+    /* Efek ketakutan dan kedipan layar saat hantu mendekat */
+    #danger-pulse {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      opacity: 0;
+      background: radial-gradient(circle at center, rgba(120, 0, 10, 0) 42%, rgba(165, 10, 25, 0.45) 100%);
+      transition: opacity 0.14s ease-out;
+      z-index: 6;
+    }
+
+    #damage-flash {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      opacity: 0;
+      background-color: rgba(220, 20, 40, 0.52);
+      transition: opacity 0.2s ease-out;
+      z-index: 8;
+    }
+
+    @keyframes pulseBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+
+    .heartbeat-anim {
+      animation: pulseBeat 0.6s infinite ease-in-out;
+    }
+
+    /* Virtual Analog Stick */
+    #analog-zone {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at center, rgba(24, 24, 27, 0.88), rgba(9, 9, 11, 0.94));
+      border: 1.5px solid rgba(161, 161, 170, 0.35);
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9), 0 10px 25px rgba(0, 0, 0, 0.65);
+      touch-action: none;
+    }
+
+    #analog-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #f4f4f5, #71717a);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.8);
+      transform: translate(0px, 0px);
+      transition: transform 0.03s linear;
+      pointer-events: none;
+    }
+
+    .game-btn {
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.55), 0 10px 20px rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+
+    .game-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <!-- Canvas Utama 3D -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Overlay Bahaya & Flash Kerusakan -->
+  <div id="danger-pulse"></div>
+  <div id="damage-flash"></div>
+
+  <!-- Notifikasi Toast -->
+  <div id="toast-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 w-full max-w-md text-center">
+    <div id="toast-box" class="inline-block bg-zinc-950/92 border border-amber-500/50 text-amber-100 text-xs sm:text-sm font-medium px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md">
+      Pesan
+    </div>
+  </div>
+
+  <!-- HUD Atas (Saat Bermain) -->
+  <div id="hud-top" class="hidden fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-start justify-between gap-2 sm:gap-4">
+      <!-- Status Pemain, Stamina & Detak Jantung -->
+      <div class="bg-zinc-950/85 backdrop-blur-md border border-zinc-800/90 rounded-2xl p-3 w-56 sm:w-72 shadow-xl pointer-events-auto">
+        <div class="flex items-center justify-between text-xs font-semibold mb-1">
+          <span class="flex items-center gap-1.5 text-red-400">
+            <span id="heart-icon" class="inline-block text-sm">❤️</span>
+            <span>HP KAMU</span>
+          </span>
+          <span id="player-hp-text" class="text-zinc-200">100 / 100</span>
+        </div>
+        <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden mb-2.5">
+          <div id="player-hp-bar" class="h-full bg-gradient-to-r from-red-700 to-rose-500 rounded-full transition-all duration-150" style="width: 100%;"></div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs font-semibold mb-1">
+          <span class="flex items-center gap-1.5 text-amber-300">
+            <span>⚡</span>
+            <span>STAMINA</span>
+          </span>
+          <span id="stamina-text" class="text-zinc-300">100%</span>
+        </div>
+        <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden mb-2">
+          <div id="stamina-bar" class="h-full bg-gradient-to-r from-amber-600 via-yellow-400 to-emerald-400 rounded-full transition-all duration-100" style="width: 100%;"></div>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-zinc-400 gap-2">
+          <span id="proximity-label" class="truncate">🕯️ Tenang • Menjelajah</span>
+          <span id="flashlight-status" class="text-amber-200/90 font-medium shrink-0">🔦 Senter: ON</span>
+        </div>
+      </div>
+
+      <!-- Status Fase / Boss HP -->
+      <div id="boss-hud" class="hidden bg-zinc-950/90 backdrop-blur-md border border-red-800/70 rounded-2xl p-3 w-60 sm:w-80 shadow-2xl pointer-events-auto">
+        <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+          <span class="text-red-400 tracking-wide">👻 BAYANGAN KEGELAPAN</span>
+          <span id="boss-hp-text" class="text-zinc-200">440 / 440</span>
+        </div>
+        <div class="w-full h-3 bg-zinc-800 rounded-full overflow-hidden mb-1.5">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-purple-700 via-red-600 to-amber-500 rounded-full transition-all duration-150" style="width: 100%;"></div>
+        </div>
+        <div id="boss-effect-status" class="text-[11px] text-zinc-400 truncate">
+          Pilih elemen (1–4) lalu serang dengan Spasi / Klik!
+        </div>
+      </div>
+
+      <!-- Kontrol Cepat (Tanpa Peta Lokasi Elemen/Hantu) -->
+      <div class="flex items-start gap-2 pointer-events-auto ml-auto">
+        <div class="flex flex-col gap-1.5">
+          <button id="btn-mute" type="button" class="game-btn bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700/80 text-zinc-200 text-xs px-3 py-2 rounded-xl backdrop-blur-md cursor-pointer">
+            🔊 Suara: ON
+          </button>
+          <button id="btn-flashlight" type="button" class="game-btn bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700/80 text-zinc-200 text-xs px-3 py-2 rounded-xl backdrop-blur-md cursor-pointer">
+            🔦 Senter (F)
+          </button>
+          <button id="btn-pause" type="button" class="game-btn bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700/80 text-zinc-200 text-xs px-3 py-2 rounded-xl backdrop-blur-md cursor-pointer">
+            ⏸️ Jeda (P)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Indikator Reticle Tengah & Prompt Interaksi -->
+  <div id="center-reticle" class="hidden fixed inset-0 z-10 pointer-events-none flex flex-col items-center justify-center">
+    <div class="w-2 h-2 rounded-full bg-amber-200/85 shadow-[0_0_8px_rgba(255,255,255,0.9)]"></div>
+    <div id="interact-prompt" class="hidden mt-4 bg-zinc-950/92 border border-amber-400/60 text-amber-200 text-xs px-3.5 py-1.5 rounded-full shadow-lg">
+      Tekan E atau Klik untuk berinteraksi
+    </div>
+  </div>
+
+  <!-- Overlay Narasi Animasi Kabur Lewat Ventilasi -->
+  <div id="vent-cutscene-hud" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 w-full max-w-lg text-center">
+    <div id="vent-caption" class="bg-zinc-950/90 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md">
+      Merangkak masuk ke saluran ventilasi yang sempit dan berdebu...
+    </div>
+  </div>
+
+  <!-- HUD Bawah: Misi, 4 Kekuatan Elemental, Stick Analog & Tombol Aksi -->
+  <div id="hud-bottom" class="hidden fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-col items-center gap-2.5">
+      <!-- Info Misi Aktif -->
+      <div id="mission-text" class="bg-zinc-950/85 border border-zinc-800/90 text-zinc-200 text-xs sm:text-sm font-medium px-4 py-1.5 rounded-full backdrop-blur-md shadow-lg text-center">
+        Misi: Kumpulkan 4 elemen (0/4) atau kabur lewat ventilasi
+      </div>
+
+      <!-- Slot 4 Kekuatan Elemental -->
+      <div id="element-slots" class="grid grid-cols-4 gap-1.5 sm:gap-2.5 w-full max-w-xl pointer-events-auto">
+        <button data-elem="fire" type="button" class="elem-slot game-btn opacity-45 bg-zinc-950/85 border border-zinc-800 rounded-xl p-2 text-left transition cursor-pointer">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>🔥 Api</span>
+            <span class="text-[10px] text-zinc-400">[1]</span>
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate mt-0.5">Terkunci</div>
+        </button>
+
+        <button data-elem="water" type="button" class="elem-slot game-btn opacity-45 bg-zinc-950/85 border border-zinc-800 rounded-xl p-2 text-left transition cursor-pointer">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>💧 Air</span>
+            <span class="text-[10px] text-zinc-400">[2]</span>
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate mt-0.5">Terkunci</div>
+        </button>
+
+        <button data-elem="wind" type="button" class="elem-slot game-btn opacity-45 bg-zinc-950/85 border border-zinc-800 rounded-xl p-2 text-left transition cursor-pointer">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>🌪️ Angin</span>
+            <span class="text-[10px] text-zinc-400">[3]</span>
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate mt-0.5">Terkunci</div>
+        </button>
+
+        <button data-elem="earth" type="button" class="elem-slot game-btn opacity-45 bg-zinc-950/85 border border-zinc-800 rounded-xl p-2 text-left transition cursor-pointer">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>🪨 Tanah</span>
+            <span class="text-[10px] text-zinc-400">[4]</span>
+          </div>
+          <div class="text-[10px] text-zinc-400 truncate mt-0.5">Terkunci</div>
+        </button>
+      </div>
+
+      <!-- Stick Analog & Tombol Aksi -->
+      <div id="touch-controls" class="flex items-end justify-between w-full max-w-3xl gap-3 pointer-events-auto px-1">
+        <!-- Stick Analog Virtual -->
+        <div class="flex flex-col items-center gap-1">
+          <div id="analog-zone" aria-label="Stick Analog Gerak">
+            <div id="analog-knob"></div>
+          </div>
+          <span class="text-[10px] text-zinc-400">Stick Analog / WASD</span>
+        </div>
+
+        <!-- Tombol Interaksi, Sprint & Serang -->
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button id="btn-interact" type="button" class="game-btn bg-zinc-900/90 hover:bg-zinc-800 border border-emerald-500/45 text-emerald-300 text-xs font-semibold px-3.5 py-3 rounded-2xl cursor-pointer">
+            🌀 Ventilasi / Ambil (E)
+          </button>
+          <button id="btn-sprint" type="button" class="game-btn bg-zinc-900/90 hover:bg-zinc-800 border border-amber-500/45 text-amber-300 text-xs font-semibold px-3.5 py-3 rounded-2xl cursor-pointer">
+            🏃 Lari Cepat (Shift)
+          </button>
+          <button id="btn-attack" type="button" class="hidden game-btn bg-gradient-to-r from-red-700 to-amber-600 border border-amber-300/40 text-white text-xs font-bold px-4 py-3 rounded-2xl cursor-pointer">
+            ✨ Serang (Spasi)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layar Judul / Instruksi -->
+  <div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
+    <div class="bg-zinc-950/95 border border-zinc-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl my-auto">
+      <div class="text-center mb-6">
+        <div class="inline-block text-xs uppercase tracking-widest text-red-400 bg-red-950/50 border border-red-800/50 px-3 py-1 rounded-full mb-3">
+          Horor 3D • Eksplorasi &amp; Elemen
+        </div>
+        <h1 class="font-horror text-2xl sm:text-4xl font-extrabold text-zinc-100 tracking-wide">
+          RUMAH ELEMEN TERBENGKALAI
+        </h1>
+        <p class="text-zinc-400 text-xs sm:text-sm mt-2 max-w-xl mx-auto leading-relaxed">
+          Jelajahi rumah tua berukuran <span class="text-zinc-200 font-semibold">72×72</span> dengan banyak sayap ruangan dan koridor. Kumpulkan <span class="text-amber-300 font-semibold">4 Kekuatan Elemental</span> untuk mengalahkan Bayangan Kegelapan, atau temukan <span class="text-emerald-300 font-semibold">jalur ventilasi</span> untuk kabur!
+        </p>
+      </div>
+
+      <!-- Ringkasan Elemen -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5 text-xs">
+        <div class="bg-zinc-900/80 border border-orange-500/30 rounded-2xl p-3">
+          <div class="font-bold text-orange-400">🔥 Api</div>
+          <div class="text-zinc-400 mt-1">Damage ledakan tinggi</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-sky-500/30 rounded-2xl p-3">
+          <div class="font-bold text-sky-400">💧 Air</div>
+          <div class="text-zinc-400 mt-1">Memperlambat monster</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-emerald-500/30 rounded-2xl p-3">
+          <div class="font-bold text-emerald-400">🌪️ Angin</div>
+          <div class="text-zinc-400 mt-1">Cooldown sangat cepat</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-amber-500/30 rounded-2xl p-3">
+          <div class="font-bold text-amber-400">🪨 Tanah</div>
+          <div class="text-zinc-400 mt-1">Damage berat + pulih HP</div>
+        </div>
+      </div>
+
+      <!-- Instruksi Kontrol -->
+      <div class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4 mb-6 text-xs sm:text-sm text-zinc-300 space-y-1.5">
+        <div class="font-semibold text-amber-300 mb-1">Cara Bermain &amp; Jalur Pelarian:</div>
+        <div>• <span class="text-white font-medium">Stick Analog</span> atau <span class="text-white font-medium">WASD / Panah</span>: Berjalan di dalam rumah yang luas.</div>
+        <div>• <span class="text-white font-medium">Shift</span> atau tombol <span class="text-white font-medium">Lari Cepat</span>: Berlari menggunakan <span class="text-amber-300">Stamina</span> (perhatikan pemulihan saat lelah).</div>
+        <div>• <span class="text-white font-medium">Geser Layar / Mouse</span>: Menoleh ke segala arah • <span class="text-white font-medium">F</span>: Senter • <span class="text-white font-medium">P / Esc</span>: Jeda.</div>
+        <div>• <span class="text-white font-medium">E / Klik</span>: Mengambil elemen atau merangkak lewat <span class="text-emerald-300">ventilasi</span> (Ending Alternatif).</div>
+        <div>• <span class="text-white font-medium">1–4 &amp; Spasi / Klik</span>: Memilih &amp; menembakkan elemen ke Bayangan Kegelapan setelah 4 elemen terkumpul.</div>
+      </div>
+
+      <button id="btn-start" type="button" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-700 via-rose-700 to-amber-700 hover:brightness-110 text-white font-bold text-sm sm:text-base tracking-wide cursor-pointer">
+        MASUK KE RUMAH TERBENGKALAI
+      </button>
+    </div>
+  </div>
+
+  <!-- Layar Jeda (Pause) -->
+  <div id="pause-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="bg-zinc-950/95 border border-zinc-800 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+      <h2 class="font-horror text-2xl font-bold text-zinc-100 mb-2">Permainan Dijeda</h2>
+      <p class="text-xs sm:text-sm text-zinc-400 mb-6">
+        Kegelapan menunggu di balik dinding rumah...
+      </p>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-resume" type="button" class="game-btn w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-sm cursor-pointer">
+          ▶️ Lanjutkan
+        </button>
+        <button id="btn-restart-pause" type="button" class="game-btn w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm cursor-pointer">
+          🔄 Mulai Ulang
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layar Akhir (Menang / Kalah / Ending Alternatif) -->
+  <div id="end-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="bg-zinc-950/95 border border-zinc-800 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl">
+      <div id="end-badge" class="inline-block text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-3 bg-zinc-900 text-zinc-300 border border-zinc-700">
+        Hasil Akhir
+      </div>
+      <h2 id="end-title" class="font-horror text-2xl sm:text-3xl font-extrabold text-zinc-100 mb-2.5">
+        Selesai
+      </h2>
+      <p id="end-desc" class="text-xs sm:text-sm text-zinc-300 leading-relaxed mb-6">
+        Deskripsi akhir permainan.
+      </p>
+      <button id="btn-play-again" type="button" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-700 to-amber-700 hover:brightness-110 text-white font-bold text-sm cursor-pointer">
+        Main Lagi
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SISTEM AUDIO WEB AUDIO API (AMBIENT, DETAK JANTUNG, NAPAS, ELEMEN)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.ambientStarted = false;
+        this.heartbeatTimer = 0;
+        this.breathTimer = 0;
+      }
+
+      init() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          if (!this.ambientStarted) {
+            this.startAmbientDrone();
+            this.ambientStarted = true;
+          }
+        } catch (_) {}
+      }
+
+      setMuted(mute) {
+        this.muted = Boolean(mute);
+      }
+
+      startAmbientDrone() {
+        if (!this.ctx) return;
+        try {
+          const osc1 = this.ctx.createOscillator();
+          const osc2 = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+
+          osc1.type = 'sawtooth';
+          osc2.type = 'sine';
+          osc1.frequency.value = 41;
+          osc2.frequency.value = 61.5;
+
+          filter.type = 'lowpass';
+          filter.frequency.value = 135;
+
+          gain.gain.value = 0.035;
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc1.start();
+          osc2.start();
+        } catch (_) {}
+      }
+
+      playTone(startFreq, endFreq, duration, type = 'sine', volume = 0.12) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(Math.max(20, startFreq), now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+
+          gain.gain.setValueAtTime(Math.max(0.001, volume), now);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      playPickup() {
+        this.playTone(330, 523, 0.14, 'triangle', 0.14);
+        setTimeout(() => this.playTone(523, 784, 0.22, 'sine', 0.14), 100);
+      }
+
+      playAttack(elemId) {
+        if (elemId === 'fire') {
+          this.playTone(190, 55, 0.22, 'sawtooth', 0.16);
+        } else if (elemId === 'water') {
+          this.playTone(580, 220, 0.2, 'sine', 0.14);
+        } else if (elemId === 'wind') {
+          this.playTone(760, 340, 0.12, 'triangle', 0.12);
+        } else {
+          this.playTone(125, 42, 0.28, 'square', 0.14);
+        }
+      }
+
+      playDamage() {
+        this.playTone(140, 48, 0.26, 'sawtooth', 0.18);
+      }
+
+      playMonsterRoar() {
+        this.playTone(95, 36, 0.55, 'sawtooth', 0.18);
+      }
+
+      playWin() {
+        this.playTone(440, 587, 0.24, 'triangle', 0.15);
+        setTimeout(() => this.playTone(587, 880, 0.45, 'triangle', 0.15), 180);
+      }
+
+      playVentEscape() {
+        this.playTone(260, 420, 0.35, 'sine', 0.13);
+        setTimeout(() => this.playTone(392, 659, 0.5, 'triangle', 0.14), 240);
+      }
+
+      updateHeartbeat(dt, proximityFactor) {
+        if (this.muted || !this.ctx || proximityFactor <= 0.12) {
+          this.heartbeatTimer = 0;
+          return;
+        }
+        const interval = Math.max(0.28, 0.95 - proximityFactor * 0.65);
+        this.heartbeatTimer += dt;
+        if (this.heartbeatTimer >= interval) {
+          this.heartbeatTimer = 0;
+          const vol = Math.min(0.24, 0.05 + proximityFactor * 0.19);
+          this.playTone(72, 34, 0.14, 'sine', vol);
+        }
+      }
+
+      updateFearBreath(dt, fearFactor, exhausted) {
+        if (this.muted || !this.ctx || (fearFactor <= 0.25 && !exhausted)) {
+          this.breathTimer = 0;
+          return;
+        }
+        const interval = exhausted ? 0.52 : Math.max(0.45, 1.15 - fearFactor * 0.65);
+        this.breathTimer += dt;
+        if (this.breathTimer >= interval) {
+          this.breathTimer = 0;
+          this.playTone(exhausted ? 210 : 185, 115, 0.18, 'sine', 0.055);
+        }
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // =========================================================================
+    // 2. KONFIGURASI DENAH RUMAH BESAR (72x72), VENTILASI & DATA ELEMEN
+    // =========================================================================
+    const WORLD_HALF = 36;
+    const WALL_HEIGHT = 4.8;
+
+    // Daftar dinding [x, z, width, depth] untuk rumah besar dengan koridor & sayap ruangan
+    const WALL_DEFS = [
+      // Dinding luar rumah (72x72)
+      [0, -36, 72, 1.4],
+      [0, 36, 72, 1.4],
+      [-36, 0, 1.4, 72],
+      [36, 0, 1.4, 72],
+
+      // Aula tengah & koridor utama
+      [-10, -10, 8, 1.1],
+      [10, -10, 8, 1.1],
+      [-10, 10, 8, 1.1],
+      [10, 10, 8, 1.1],
+      [-14, 0, 1.1, 8],
+      [14, 0, 1.1, 8],
+
+      // Sayap Barat Laut: Ruang Perpustakaan & Lorong Gelap
+      [-24, -14, 18, 1.1],
+      [-15, -24, 1.1, 14],
+      [-26, -24, 10, 1.1],
+      [-22, -6, 10, 1.1],
+
+      // Sayap Timur Laut: Ruang Makan Tua & Dapur Berkarat
+      [24, -14, 18, 1.1],
+      [15, -24, 1.1, 14],
+      [26, -24, 10, 1.1],
+      [22, -6, 10, 1.1],
+
+      // Sayap Barat Daya: Ruang Gudang & Lorong Ventilasi
+      [-24, 14, 18, 1.1],
+      [-15, 24, 1.1, 14],
+      [-26, 24, 10, 1.1],
+      [-22, 6, 10, 1.1],
+
+      // Sayap Tenggara: Ruang Ritual Bawah & Kamar Sunyi
+      [24, 14, 18, 1.1],
+      [15, 24, 1.1, 14],
+      [26, 24, 10, 1.1],
+      [22, 6, 10, 1.1],
+
+      // Partisi & pilar di area luar
+      [0, -24, 12, 1.1],
+      [0, 24, 12, 1.1],
+      [-24, 0, 1.1, 12],
+      [24, 0, 1.1, 12],
+      [-6.5, -6.5, 1.8, 1.8],
+      [6.5, -6.5, 1.8, 1.8],
+      [-6.5, 6.5, 1.8, 1.8],
+      [6.5, 6.5, 1.8, 1.8]
+    ];
+
+    // Titik ventilasi untuk kabur (Ending Alternatif)
+    const VENT_POINTS = [
+      { id: 'vent-west', label: 'Ventilasi Sayap Barat', x: -30.5, z: 21.5 },
+      { id: 'vent-north', label: 'Ventilasi Lorong Utara', x: 0, z: -31.5 },
+      { id: 'vent-east', label: 'Ventilasi Sayap Timur', x: 30.5, z: -21.5 }
+    ];
+
+    // 4 Kekuatan Elemental di berbagai sudut rumah besar
+    const ELEMENTS_CONFIG = [
+      {
+        id: 'fire',
+        name: 'Api',
+        emoji: '🔥',
+        color: 0xff451a,
+        hexCss: '#ff451a',
+        pos: { x: -29.5, z: -29.5 },
+        desc: 'Ledakan panas tinggi',
+        damage: 82,
+        cooldown: 0.55
+      },
+      {
+        id: 'water',
+        name: 'Air',
+        emoji: '💧',
+        color: 0x22b8ff,
+        hexCss: '#22b8ff',
+        pos: { x: 29.5, z: -29.5 },
+        desc: 'Memperlambat monster',
+        damage: 58,
+        cooldown: 0.45
+      },
+      {
+        id: 'wind',
+        name: 'Angin',
+        emoji: '🌪️',
+        color: 0x22e584,
+        hexCss: '#22e584',
+        pos: { x: -29.5, z: 29.5 },
+        desc: 'Serangan cepat & gesit',
+        damage: 50,
+        cooldown: 0.28
+      },
+      {
+        id: 'earth',
+        name: 'Tanah',
+        emoji: '🪨',
+        color: 0xf5b027,
+        hexCss: '#f5b027',
+        pos: { x: 29.5, z: 29.5 },
+        desc: 'Hantaman berat + pulih HP',
+        damage: 96,
+        cooldown: 0.75
+      }
+    ];
+
+    // Titik patroli hantu di area rumah
+    const PATROL_POINTS = [
+      { x: -20, z: -20 },
+      { x: 0, z: -28 },
+      { x: 20, z: -20 },
+      { x: 28, z: 0 },
+      { x: 20, z: 20 },
+      { x: 0, z: 28 },
+      { x: -20, z: 20 },
+      { x: -28, z: 0 },
+      { x: 0, z: 0 }
+    ];
+
+    // =========================================================================
+    // 3. STATE PERMAINAN
+    // =========================================================================
+    const state = {
+      mode: 'start', // 'start' | 'playing' | 'paused' | 'boss' | 'vent_escape' | 'won' | 'lost' | 'vent'
+      previousModeBeforePause: 'playing',
+      playerHp: 100,
+      maxPlayerHp: 100,
+      stamina: 100,
+      maxStamina: 100,
+      staminaRegenDelay: 0,
+      exhausted: false,
+      flashlightOn: true,
+      bossHp: 440,
+      maxBossHp: 440,
+      collected: {
+        fire: false,
+        water: false,
+        wind: false,
+        earth: false
+      },
+      selectedElement: null,
+      attackCooldownTimer: 0,
+      invulnTimer: 0,
+      monsterSlowTimer: 0,
+      patrolIndex: 0,
+      monsterVel: { x: 0, z: 0 },
+      monsterYaw: 0,
+      yaw: 0,
+      pitch: 0,
+      keys: {},
+      analogVector: { x: 0, y: 0 },
+      analogPointerId: null,
+      isDraggingLook: false,
+      lookPointerId: null,
+      lastPointer: { x: 0, y: 0 },
+      toastTimeout: null,
+      elapsed: 0,
+      ventAnimTime: 0,
+      ventStartPos: null
+    };
+
+    // =========================================================================
+    // 4. REFERENSI DOM
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const analogZone = document.getElementById('analog-zone');
+    const analogKnob = document.getElementById('analog-knob');
+
+    const ui = {
+      startScreen: document.getElementById('start-screen'),
+      pauseScreen: document.getElementById('pause-screen'),
+      endScreen: document.getElementById('end-screen'),
+      hudTop: document.getElementById('hud-top'),
+      hudBottom: document.getElementById('hud-bottom'),
+      bossHud: document.getElementById('boss-hud'),
+      bossEffectStatus: document.getElementById('boss-effect-status'),
+      ventCutsceneHud: document.getElementById('vent-cutscene-hud'),
+      ventCaption: document.getElementById('vent-caption'),
+      centerReticle: document.getElementById('center-reticle'),
+      interactPrompt: document.getElementById('interact-prompt'),
+      playerHpBar: document.getElementById('player-hp-bar'),
+      playerHpText: document.getElementById('player-hp-text'),
+      staminaBar: document.getElementById('stamina-bar'),
+      staminaText: document.getElementById('stamina-text'),
+      bossHpBar: document.getElementById('boss-hp-bar'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      proximityLabel: document.getElementById('proximity-label'),
+      flashlightStatus: document.getElementById('flashlight-status'),
+      heartIcon: document.getElementById('heart-icon'),
+      missionText: document.getElementById('mission-text'),
+      toastBanner: document.getElementById('toast-banner'),
+      toastBox: document.getElementById('toast-box'),
+      dangerPulse: document.getElementById('danger-pulse'),
+      damageFlash: document.getElementById('damage-flash'),
+      btnStart: document.getElementById('btn-start'),
+      btnResume: document.getElementById('btn-resume'),
+      btnRestartPause: document.getElementById('btn-restart-pause'),
+      btnPlayAgain: document.getElementById('btn-play-again'),
+      btnAttack: document.getElementById('btn-attack'),
+      btnInteract: document.getElementById('btn-interact'),
+      btnSprint: document.getElementById('btn-sprint'),
+      btnMute: document.getElementById('btn-mute'),
+      btnFlashlight: document.getElementById('btn-flashlight'),
+      btnPause: document.getElementById('btn-pause'),
+      endBadge: document.getElementById('end-badge'),
+      endTitle: document.getElementById('end-title'),
+      endDesc: document.getElementById('end-desc')
+    };
+
+    const slotButtons = Array.from(document.querySelectorAll('.elem-slot'));
+
+    function showToast(msg, duration = 2800) {
+      if (!ui.toastBanner || !ui.toastBox) return;
+      ui.toastBox.textContent = msg;
+      ui.toastBanner.classList.remove('hidden');
+      if (state.toastTimeout) {
+        clearTimeout(state.toastTimeout);
+      }
+      state.toastTimeout = setTimeout(() => {
+        ui.toastBanner.classList.add('hidden');
+      }, duration);
+    }
+
+    // =========================================================================
+    // 5. INISIALISASI THREE.JS SCENE, KAMERA, TEKSTUR, VENTILASI & MONSTER
+    // =========================================================================
+    let scene, camera, renderer, flashlight, ambientLight, monsterGroup, monsterLeftEye, monsterRightEye;
+    const elementPickups = [];
+    const ventMeshes = [];
+    const projectiles = [];
+    const particles = [];
+    const wallBoxes = [];
+    let sprintButtonHeld = false;
+
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#241914';
+      g.fillRect(0, 0, 256, 256);
+
+      for (let y = 0; y < 256; y += 32) {
+        g.fillStyle = y % 64 === 0 ? '#1c130f' : '#2b1e18';
+        g.fillRect(0, y, 256, 30);
+        g.fillStyle = '#110b09';
+        g.fillRect(0, y + 30, 256, 2);
+      }
+
+      g.strokeStyle = 'rgba(0,0,0,0.22)';
+      for (let i = 0; i < 180; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + (Math.random() * 24 - 12), y + 4);
+        g.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(22, 22);
+      return tex;
+    }
+
+    function createWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#1d1c22';
+      g.fillRect(0, 0, 256, 256);
+
+      g.fillStyle = 'rgba(10, 10, 14, 0.45)';
+      for (let i = 0; i < 24; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        const r = 10 + Math.random() * 28;
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      g.strokeStyle = 'rgba(255,255,255,0.04)';
+      g.lineWidth = 2;
+      g.strokeRect(4, 4, 248, 248);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1.5);
+      return tex;
+    }
+
+    function initThree() {
+      try {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x07070b);
+        scene.fog = new THREE.FogExp2(0x08070d, 0.042);
+
+        camera = new THREE.PerspectiveCamera(
+          72,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          140
+        );
+        camera.position.set(0, 1.7, 26);
+        camera.rotation.order = 'YXZ';
+        scene.add(camera);
+
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Pencahayaan ambient redup & senter pemain
+        ambientLight = new THREE.AmbientLight(0x28293d, 0.95);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x374151, 0x110d0a, 0.45);
+        scene.add(hemiLight);
+
+        flashlight = new THREE.SpotLight(0xfff1d0, 3.1, 30, Math.PI / 5.2, 0.55, 1.2);
+        flashlight.position.set(0, -0.08, 0);
+        flashlight.target.position.set(0, -0.1, -10);
+        flashlight.castShadow = true;
+        flashlight.shadow.mapSize.width = 1024;
+        flashlight.shadow.mapSize.height = 1024;
+        camera.add(flashlight);
+        camera.add(flashlight.target);
+
+        // Lantai kayu rumah tua
+        const woodTex = createWoodTexture();
+        const floorGeo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2);
+        const floorMat = new THREE.MeshStandardMaterial({
+          map: woodTex,
+          roughness: 0.85,
+          metalness: 0.08
+        });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Area luar halaman malam di balik ventilasi (untuk animasi ending alternatif)
+        const yardGeo = new THREE.PlaneGeometry(160, 160);
+        const yardMat = new THREE.MeshStandardMaterial({
+          color: 0x0b151e,
+          roughness: 0.92,
+          metalness: 0.05
+        });
+        const yard = new THREE.Mesh(yardGeo, yardMat);
+        yard.rotation.x = -Math.PI / 2;
+        yard.position.set(0, -0.04, -56);
+        scene.add(yard);
+
+        // Langit-langit gelap
+        const ceilGeo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2);
+        const ceilMat = new THREE.MeshStandardMaterial({
+          color: 0x0b0a0e,
+          roughness: 0.95,
+          metalness: 0.05
+        });
+        const ceiling = new THREE.Mesh(ceilGeo, ceilMat);
+        ceiling.rotation.x = Math.PI / 2;
+        ceiling.position.y = WALL_HEIGHT;
+        scene.add(ceiling);
+
+        // Bangun dinding & kotak tabrakan
+        const wallTex = createWallTexture();
+        const wallMat = new THREE.MeshStandardMaterial({
+          map: wallTex,
+          roughness: 0.9,
+          metalness: 0.06
+        });
+
+        WALL_DEFS.forEach(([x, z, w, d]) => {
+          const geo = new THREE.BoxGeometry(w, WALL_HEIGHT, d);
+          const mesh = new THREE.Mesh(geo, wallMat);
+          mesh.position.set(x, WALL_HEIGHT / 2, z);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          scene.add(mesh);
+
+          wallBoxes.push({
+            minX: x - w / 2,
+            maxX: x + w / 2,
+            minZ: z - d / 2,
+            maxZ: z + d / 2
+          });
+        });
+
+        // Bangun kisi-kisi ventilasi untuk jalur kabur (Ending Alternatif)
+        VENT_POINTS.forEach((vp) => {
+          const vGroup = new THREE.Group();
+          vGroup.position.set(vp.x, 0.75, vp.z);
+
+          const frameGeo = new THREE.BoxGeometry(1.5, 1.3, 0.35);
+          const frameMat = new THREE.MeshStandardMaterial({
+            color: 0x374151,
+            emissive: 0x064e3b,
+            emissiveIntensity: 0.5,
+            roughness: 0.5,
+            metalness: 0.7
+          });
+          const frame = new THREE.Mesh(frameGeo, frameMat);
+          vGroup.add(frame);
+
+          const slatMat = new THREE.MeshStandardMaterial({
+            color: 0x6b7280,
+            roughness: 0.4,
+            metalness: 0.8
+          });
+          for (let s = -2; s <= 2; s++) {
+            const slatGeo = new THREE.BoxGeometry(1.25, 0.08, 0.14);
+            const slat = new THREE.Mesh(slatGeo, slatMat);
+            slat.position.set(0, s * 0.2, 0.16);
+            vGroup.add(slat);
+          }
+
+          const vLight = new THREE.PointLight(0x10b981, 1.4, 6.5);
+          vLight.position.set(0, 0.4, 0.5);
+          vGroup.add(vLight);
+
+          scene.add(vGroup);
+          ventMeshes.push({ data: vp, group: vGroup, light: vLight });
+        });
+
+        // Buat 4 Artefak Kekuatan Elemental
+        ELEMENTS_CONFIG.forEach((cfg) => {
+          const group = new THREE.Group();
+          group.position.set(cfg.pos.x, 1.25, cfg.pos.z);
+
+          const coreGeo = new THREE.OctahedronGeometry(0.45, 1);
+          const coreMat = new THREE.MeshStandardMaterial({
+            color: cfg.color,
+            emissive: cfg.color,
+            emissiveIntensity: 0.75,
+            roughness: 0.2,
+            metalness: 0.3
+          });
+          const core = new THREE.Mesh(coreGeo, coreMat);
+          core.castShadow = true;
+          group.add(core);
+
+          const ringGeo = new THREE.TorusGeometry(0.68, 0.045, 10, 28);
+          const ringMat = new THREE.MeshBasicMaterial({ color: cfg.color });
+          const ring = new THREE.Mesh(ringGeo, ringMat);
+          group.add(ring);
+
+          const pLight = new THREE.PointLight(cfg.color, 2.2, 8);
+          group.add(pLight);
+
+          scene.add(group);
+          elementPickups.push({
+            cfg,
+            group,
+            core,
+            ring,
+            light: pLight,
+            collected: false
+          });
+        });
+
+        // Bangun Model 3D Monster "Bayangan Kegelapan"
+        monsterGroup = new THREE.Group();
+        monsterGroup.position.set(0, 0, -18);
+
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: 0x130b1c,
+          emissive: 0x260714,
+          emissiveIntensity: 0.65,
+          roughness: 0.55,
+          metalness: 0.25
+        });
+
+        const torsoGeo = new THREE.ConeGeometry(0.95, 2.7, 14);
+        const torso = new THREE.Mesh(torsoGeo, bodyMat);
+        torso.position.y = 1.35;
+        torso.castShadow = true;
+        monsterGroup.add(torso);
+
+        const headGeo = new THREE.SphereGeometry(0.62, 16, 16);
+        const head = new THREE.Mesh(headGeo, bodyMat);
+        head.position.y = 2.95;
+        head.castShadow = true;
+        monsterGroup.add(head);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
+        const eyeGeo = new THREE.SphereGeometry(0.1, 10, 10);
+
+        monsterLeftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        monsterLeftEye.position.set(-0.22, 3.0, 0.52);
+        monsterGroup.add(monsterLeftEye);
+
+        monsterRightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        monsterRightEye.position.set(0.22, 3.0, 0.52);
+        monsterGroup.add(monsterRightEye);
+
+        const armGeo = new THREE.CylinderGeometry(0.12, 0.05, 1.9, 8);
+        const leftArm = new THREE.Mesh(armGeo, bodyMat);
+        leftArm.position.set(-1.05, 1.85, 0.25);
+        leftArm.rotation.z = -0.25;
+        leftArm.rotation.x = 0.35;
+        monsterGroup.add(leftArm);
+
+        const rightArm = new THREE.Mesh(armGeo, bodyMat);
+        rightArm.position.set(1.05, 1.85, 0.25);
+        rightArm.rotation.z = 0.25;
+        rightArm.rotation.x = 0.35;
+        monsterGroup.add(rightArm);
+
+        const monsterLight = new THREE.PointLight(0xff1e38, 1.8, 7.5);
+        monsterLight.position.set(0, 2.4, 0.6);
+        monsterGroup.add(monsterLight);
+
+        scene.add(monsterGroup);
+      } catch (err) {
+        showToast('Gagal memuat grafis 3D. Pastikan browser mendukung WebGL.', 5000);
+      }
+    }
+
+    // =========================================================================
+    // 6. DETEKSI TABRAKAN DINDING (WALL SLIDING)
+    // =========================================================================
+    function resolveWallCollision(pos, radius) {
+      const limit = WORLD_HALF - 1.2;
+      if (pos.x < -limit) pos.x = -limit;
+      if (pos.x > limit) pos.x = limit;
+      if (pos.z < -limit) pos.z = -limit;
+      if (pos.z > limit) pos.z = limit;
+
+      for (let i = 0; i < wallBoxes.length; i++) {
+        const b = wallBoxes[i];
+        const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+        const dx = pos.x - closestX;
+        const dz = pos.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < radius * radius) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const overlap = radius - dist;
+            pos.x += (dx / dist) * overlap;
+            pos.z += (dz / dist) * overlap;
+          } else {
+            pos.z += radius;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. KONTROL & INPUT (STICK ANALOG, KEYBOARD, MOUSE, TOUCH)
+    // =========================================================================
+    function updateAnalogKnob(nx, ny) {
+      const maxRadius = 35;
+      const clampedX = Math.max(-1, Math.min(1, nx));
+      const clampedY = Math.max(-1, Math.min(1, ny));
+      state.analogVector.x = clampedX;
+      state.analogVector.y = clampedY;
+      analogKnob.style.transform = `translate(${(clampedX * maxRadius).toFixed(1)}px, ${(clampedY * maxRadius).toFixed(1)}px)`;
+    }
+
+    function resetAnalogKnob() {
+      state.analogPointerId = null;
+      updateAnalogKnob(0, 0);
+    }
+
+    function toggleFlashlight() {
+      if (!flashlight) return;
+      state.flashlightOn = !state.flashlightOn;
+      flashlight.visible = state.flashlightOn;
+      ui.flashlightStatus.textContent = state.flashlightOn ? '🔦 Senter: ON' : '🔦 Senter: OFF';
+      sound.playTone(state.flashlightOn ? 620 : 340, state.flashlightOn ? 840 : 220, 0.08, 'triangle', 0.08);
+    }
+
+    function setupControls() {
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+        state.keys[code] = true;
+
+        if (code === 'KeyP' || code === 'Escape') {
+          if (state.mode === 'playing' || state.mode === 'boss') {
+            pauseGame();
+          } else if (state.mode === 'paused') {
+            resumeGame();
+          }
+          return;
+        }
+
+        if (state.mode === 'playing' || state.mode === 'boss') {
+          if (code === 'Digit1') selectElement('fire');
+          if (code === 'Digit2') selectElement('water');
+          if (code === 'Digit3') selectElement('wind');
+          if (code === 'Digit4') selectElement('earth');
+          if (code === 'KeyF') toggleFlashlight();
+          if (code === 'KeyE') triggerContextAction();
+          if (code === 'Space' && state.mode === 'boss') {
+            e.preventDefault();
+            fireElementAttack();
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        state.keys[e.code] = false;
+      });
+
+      // Stick Analog Virtual (touch & mouse)
+      const handleAnalogMove = (clientX, clientY) => {
+        const rect = analogZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const radius = rect.width * 0.42;
+        const dx = (clientX - cx) / radius;
+        const dy = (clientY - cy) / radius;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 1) {
+          updateAnalogKnob(dx / mag, dy / mag);
+        } else {
+          updateAnalogKnob(dx, dy);
+        }
+      };
+
+      analogZone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sound.init();
+        state.analogPointerId = e.pointerId;
+        analogZone.setPointerCapture(e.pointerId);
+        handleAnalogMove(e.clientX, e.clientY);
+      });
+
+      analogZone.addEventListener('pointermove', (e) => {
+        if (state.analogPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleAnalogMove(e.clientX, e.clientY);
+      });
+
+      const releaseAnalog = (e) => {
+        if (state.analogPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        resetAnalogKnob();
+      };
+
+      analogZone.addEventListener('pointerup', releaseAnalog);
+      analogZone.addEventListener('pointercancel', releaseAnalog);
+
+      // Menoleh dengan seret layar / pointer lock mouse
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'playing' && state.mode !== 'boss') return;
+        sound.init();
+        state.isDraggingLook = true;
+        state.lookPointerId = e.pointerId;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+      });
+
+      canvas.addEventListener('click', () => {
+        sound.init();
+        if (state.mode === 'playing' || state.mode === 'boss') {
+          if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+            try {
+              canvas.requestPointerLock();
+            } catch (_) {}
+          }
+          if (state.mode === 'boss') {
+            fireElementAttack();
+          } else {
+            triggerContextAction();
+          }
+        }
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (state.mode !== 'playing' && state.mode !== 'boss') return;
+
+        if (document.pointerLockElement === canvas) {
+          const sensitivity = 0.0022;
+          state.yaw -= e.movementX * sensitivity;
+          state.pitch -= e.movementY * sensitivity;
+          state.pitch = Math.max(-1.15, Math.min(1.15, state.pitch));
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.isDraggingLook || e.pointerId !== state.lookPointerId) return;
+        if (document.pointerLockElement === canvas) return;
+        const dx = e.clientX - state.lastPointer.x;
+        const dy = e.clientY - state.lastPointer.y;
+        state.lastPointer = { x: e.clientX, y: e.clientY };
+        state.yaw -= dx * 0.0058;
+        state.pitch -= dy * 0.0046;
+        state.pitch = Math.max(-1.15, Math.min(1.15, state.pitch));
+      });
+
+      const endLookDrag = (e) => {
+        if (!e || e.pointerId === state.lookPointerId) {
+          state.isDraggingLook = false;
+          state.lookPointerId = null;
+        }
+      };
+
+      window.addEventListener('pointerup', endLookDrag);
+      window.addEventListener('pointercancel', endLookDrag);
+
+      // Tombol Lari Cepat (Sprint / Stamina)
+      ui.btnSprint.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        sound.init();
+        sprintButtonHeld = true;
+      });
+      window.addEventListener('pointerup', () => {
+        sprintButtonHeld = false;
+      });
+      window.addEventListener('pointercancel', () => {
+        sprintButtonHeld = false;
+      });
+
+      ui.btnInteract.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.init();
+        triggerContextAction();
+      });
+
+      ui.btnAttack.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.init();
+        fireElementAttack();
+      });
+
+      // Slot elemen di HUD bawah
+      slotButtons.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sound.init();
+          const elemId = btn.getAttribute('data-elem');
+          selectElement(elemId);
+        });
+      });
+
+      ui.btnMute.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.init();
+        sound.setMuted(!sound.muted);
+        ui.btnMute.textContent = sound.muted ? '🔇 Suara: OFF' : '🔊 Suara: ON';
+      });
+
+      ui.btnFlashlight.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.init();
+        toggleFlashlight();
+      });
+
+      ui.btnPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pauseGame();
+      });
+
+      ui.btnStart.addEventListener('click', () => {
+        sound.init();
+        startNewGame();
+      });
+
+      ui.btnResume.addEventListener('click', () => {
+        sound.init();
+        resumeGame();
+      });
+
+      ui.btnRestartPause.addEventListener('click', () => {
+        sound.init();
+        startNewGame();
+      });
+
+      ui.btnPlayAgain.addEventListener('click', () => {
+        sound.init();
+        startNewGame();
+      });
+
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      });
+    }
+
+    // =========================================================================
+    // 8. MEKANIK ELEMEN, VENTILASI, PROYEKTIL & SERANGAN BOSS
+    // =========================================================================
+    function getElementConfig(elemId) {
+      return ELEMENTS_CONFIG.find((c) => c.id === elemId) || ELEMENTS_CONFIG[0];
+    }
+
+    function countCollectedElements() {
+      return Object.values(state.collected).filter(Boolean).length;
+    }
+
+    function selectElement(elemId) {
+      if (!state.collected[elemId]) {
+        const cfg = getElementConfig(elemId);
+        showToast(`Elemen ${cfg.emoji} ${cfg.name} belum ditemukan di dalam rumah.`, 2000);
+        return;
+      }
+      state.selectedElement = elemId;
+      updateElementSlotsUI();
+      const cfg = getElementConfig(elemId);
+      sound.playTone(460, 620, 0.08, 'triangle', 0.08);
+      if (state.mode === 'boss') {
+        ui.bossEffectStatus.textContent = `${cfg.emoji} ${cfg.name}: ${cfg.desc}`;
+      }
+    }
+
+    function updateElementSlotsUI() {
+      slotButtons.forEach((btn) => {
+        const elemId = btn.getAttribute('data-elem');
+        const cfg = getElementConfig(elemId);
+        const isUnlocked = Boolean(state.collected[elemId]);
+        const isSelected = state.selectedElement === elemId;
+        const subLabel = btn.querySelector('div:last-child');
+
+        if (!isUnlocked) {
+          btn.className = 'elem-slot game-btn opacity-45 bg-zinc-950/85 border border-zinc-800 rounded-xl p-2 text-left transition cursor-pointer';
+          if (subLabel) subLabel.textContent = 'Terkunci';
+        } else if (isSelected) {
+          btn.className = 'elem-slot game-btn opacity-100 bg-zinc-900 border-2 border-amber-400 rounded-xl p-2 text-left transition cursor-pointer ring-2 ring-amber-400/30';
+          if (subLabel) subLabel.textContent = `Aktif • ${cfg.desc}`;
+        } else {
+          btn.className = 'elem-slot game-btn opacity-95 bg-zinc-900/90 border border-zinc-600 hover:border-zinc-400 rounded-xl p-2 text-left transition cursor-pointer';
+          if (subLabel) subLabel.textContent = cfg.desc;
+        }
+      });
+    }
+
+    function findNearbyVent() {
+      for (const vm of ventMeshes) {
+        const dist = Math.hypot(camera.position.x - vm.data.x, camera.position.z - vm.data.z);
+        if (dist < 3.2) {
+          return vm.data;
+        }
+      }
+      return null;
+    }
+
+    function findNearbyElement() {
+      for (const item of elementPickups) {
+        if (item.collected) continue;
+        const dist = Math.hypot(camera.position.x - item.group.position.x, camera.position.z - item.group.position.z);
+        if (dist < 3.1) {
+          return item;
+        }
+      }
+      return null;
+    }
+
+    function triggerContextAction() {
+      if (state.mode !== 'playing' && state.mode !== 'boss') return;
+      const nearbyElem = findNearbyElement();
+      if (nearbyElem) {
+        pickupElement(nearbyElem);
+        return;
+      }
+      const nearbyVent = findNearbyVent();
+      if (nearbyVent) {
+        startVentEscapeAnimation(nearbyVent);
+      }
+    }
+
+    function pickupElement(item) {
+      if (!item || item.collected) return;
+      item.collected = true;
+      item.group.visible = false;
+      state.collected[item.cfg.id] = true;
+      if (!state.selectedElement) {
+        state.selectedElement = item.cfg.id;
+      }
+      sound.playPickup();
+      spawnBurstParticles(item.group.position, item.cfg.color, 18);
+      updateElementSlotsUI();
+
+      const total = countCollectedElements();
+      if (total < 4) {
+        ui.missionText.textContent = `Misi: Kumpulkan 4 elemen (${total}/4) atau kabur lewat ventilasi`;
+        showToast(`${item.cfg.emoji} Kekuatan ${item.cfg.name} terkumpul! (${total}/4)`);
+      } else {
+        enterBossPhase();
+      }
+    }
+
+    function startVentEscapeAnimation(ventData) {
+      if (state.mode === 'vent_escape') return;
+      state.mode = 'vent_escape';
+      state.ventAnimTime = 0;
+      state.ventStartPos = camera.position.clone();
+      resetAnalogKnob();
+      ui.centerReticle.classList.add('hidden');
+      ui.hudBottom.classList.add('hidden');
+      ui.ventCutsceneHud.classList.remove('hidden');
+      ui.ventCaption.textContent = `Membuka kisi ${ventData.label} dan merangkak keluar...`;
+      sound.playVentEscape();
+
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    }
+
+    function updateVentEscapeAnimation(dt) {
+      state.ventAnimTime += dt;
+      const t = Math.min(1, state.ventAnimTime / 4.2);
+
+      const crawlCurve = Math.min(1, t / 0.72);
+      const emergeCurve = t > 0.72 ? (t - 0.72) / 0.28 : 0;
+
+      const targetX = state.ventStartPos.x * (1 - emergeCurve);
+      const targetZ = state.ventStartPos.z * (1 - crawlCurve) - 42 * emergeCurve;
+      const targetY = 0.75 * (1 - emergeCurve) + 1.85 * emergeCurve + Math.sin(state.ventAnimTime * 10) * 0.04 * (1 - emergeCurve);
+
+      camera.position.set(targetX, targetY, targetZ);
+      camera.rotation.set(
+        -0.08 * (1 - emergeCurve) + 0.05 * emergeCurve,
+        state.yaw,
+        Math.sin(state.ventAnimTime * 7) * 0.03 * (1 - emergeCurve),
+        'YXZ'
+      );
+
+      if (ambientLight) {
+        ambientLight.intensity = 0.95 + emergeCurve * 1.4;
+      }
+      if (scene && scene.fog) {
+        scene.fog.density = 0.042 * (1 - emergeCurve * 0.65);
+      }
+
+      if (t < 0.35) {
+        ui.ventCaption.textContent = 'Merangkak pelan di lorong ventilasi sempit... suara langkah monster terdengar di bawah.';
+      } else if (t < 0.75) {
+        ui.ventCaption.textContent = 'Mendorong penutup ventilasi luar... angin malam mulai berhembus!';
+      } else {
+        ui.ventCaption.textContent = 'Kamu berhasil keluar dari rumah terkutuk tanpa menghadapi Bayangan Kegelapan.';
+      }
+
+      if (t >= 1) {
+        ui.ventCutsceneHud.classList.add('hidden');
+        endGame('vent');
+      }
+    }
+
+    function enterBossPhase() {
+      state.mode = 'boss';
+      state.bossHp = state.maxBossHp;
+      if (!state.selectedElement) {
+        state.selectedElement = 'fire';
+      }
+      updateElementSlotsUI();
+      ui.bossHud.classList.remove('hidden');
+      ui.btnAttack.classList.remove('hidden');
+      ui.missionText.textContent = '⚔️ FASE KONFRONTASI: Kalahkan Bayangan Kegelapan dengan 4 Elemen!';
+      updateBossHpUI();
+
+      const cfg = getElementConfig(state.selectedElement);
+      ui.bossEffectStatus.textContent = `${cfg.emoji} ${cfg.name} aktif • Serang dengan Spasi / Klik!`;
+
+      // Tempatkan monster di depan pemain dengan jarak aman agar konfrontasi terasa dramatis
+      const dirX = -Math.sin(state.yaw);
+      const dirZ = -Math.cos(state.yaw);
+      const spawnX = Math.max(-32, Math.min(32, camera.position.x + dirX * 11));
+      const spawnZ = Math.max(-32, Math.min(32, camera.position.z + dirZ * 11));
+      monsterGroup.position.set(spawnX, 0, spawnZ);
+      resolveWallCollision(monsterGroup.position, 0.9);
+
+      sound.playMonsterRoar();
+      showToast('⚡ Semua elemen menyatu! Bayangan Kegelapan bangkit!', 3800);
+    }
+
+    function fireElementAttack() {
+      if (state.mode !== 'boss') return;
+      if (state.attackCooldownTimer > 0) return;
+      if (!state.selectedElement || !state.collected[state.selectedElement]) {
+        showToast('Pilih elemen yang sudah terkumpul (1–4)!', 1800);
+        return;
+      }
+
+      const cfg = getElementConfig(state.selectedElement);
+      state.attackCooldownTimer = cfg.cooldown;
+      sound.playAttack(cfg.id);
+
+      // Efek khusus Tanah: memulihkan HP pemain sedikit saat menghantam
+      if (cfg.id === 'earth' && state.playerHp < state.maxPlayerHp) {
+        state.playerHp = Math.min(state.maxPlayerHp, state.playerHp + 10);
+        updatePlayerHpUI();
+        ui.bossEffectStatus.textContent = '🪨 Tanah: Hantaman berat & +10 HP pulih!';
+      } else if (cfg.id === 'water') {
+        ui.bossEffectStatus.textContent = '💧 Air: Menembakkan gelombang pendingin & pelambat!';
+      } else if (cfg.id === 'wind') {
+        ui.bossEffectStatus.textContent = '🌪️ Angin: Serangan kilat beruntun!';
+      } else {
+        ui.bossEffectStatus.textContent = '🔥 Api: Menembakkan bola api berdamage tinggi!';
+      }
+
+      const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
+      const projGeo = new THREE.SphereGeometry(cfg.id === 'earth' ? 0.34 : 0.25, 12, 12);
+      const projMat = new THREE.MeshBasicMaterial({ color: cfg.color });
+      const mesh = new THREE.Mesh(projGeo, projMat);
+
+      mesh.position.copy(camera.position).addScaledVector(dir, 0.9);
+      scene.add(mesh);
+
+      const speed = cfg.id === 'wind' ? 32 : 24;
+      projectiles.push({
+        mesh,
+        vel: dir.multiplyScalar(speed),
+        life: 1.8,
+        damage: cfg.damage,
+        elemId: cfg.id,
+        color: cfg.color
+      });
+    }
+
+    function spawnBurstParticles(origin, colorHex, count = 14) {
+      const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(origin);
+        scene.add(m);
+        particles.push({
+          mesh: m,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 8,
+            Math.random() * 5 + 1.5,
+            (Math.random() - 0.5) * 8
+          ),
+          life: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    // =========================================================================
+    // 9. UPDATE UI STATUS HP, STAMINA & BOSS
+    // =========================================================================
+    function updatePlayerHpUI() {
+      const hp = Math.max(0, Math.round(state.playerHp));
+      ui.playerHpText.textContent = `${hp} / ${state.maxPlayerHp}`;
+      ui.playerHpBar.style.width = `${(hp / state.maxPlayerHp) * 100}%`;
+    }
+
+    function updateStaminaUI() {
+      const stam = Math.max(0, Math.round(state.stamina));
+      ui.staminaText.textContent = state.exhausted ? `${stam}% (Lelah)` : `${stam}%`;
+      ui.staminaBar.style.width = `${(stam / state.maxStamina) * 100}%`;
+    }
+
+    function updateBossHpUI() {
+      const bhp = Math.max(0, Math.round(state.bossHp));
+      ui.bossHpText.textContent = `${bhp} / ${state.maxBossHp}`;
+      ui.bossHpBar.style.width = `${(bhp / state.maxBossHp) * 100}%`;
+    }
+
+    function triggerDamageToPlayer(amount) {
+      if (state.invulnTimer > 0) return;
+      state.invulnTimer = 1.05;
+      state.playerHp = Math.max(0, state.playerHp - amount);
+      updatePlayerHpUI();
+      sound.playDamage();
+
+      ui.damageFlash.style.opacity = '0.85';
+      setTimeout(() => {
+        ui.damageFlash.style.opacity = '0';
+      }, 170);
+
+      if (state.playerHp <= 0) {
+        endGame('lost');
+      }
+    }
+
+    // =========================================================================
+    // 10. ALUR GAMEPLAY (START, PAUSE, RESUME, END)
+    // =========================================================================
+    function startNewGame() {
+      state.playerHp = state.maxPlayerHp;
+      state.stamina = state.maxStamina;
+      state.staminaRegenDelay = 0;
+      state.exhausted = false;
+      state.flashlightOn = true;
+      if (flashlight) flashlight.visible = true;
+      ui.flashlightStatus.textContent = '🔦 Senter: ON';
+
+      state.bossHp = state.maxBossHp;
+      state.collected = { fire: false, water: false, wind: false, earth: false };
+      state.selectedElement = null;
+      state.attackCooldownTimer = 0;
+      state.invulnTimer = 0;
+      state.monsterSlowTimer = 0;
+      state.patrolIndex = 0;
+      state.monsterVel = { x: 0, z: 0 };
+      state.monsterYaw = 0;
+      state.yaw = 0;
+      state.pitch = 0;
+
+      if (ambientLight) ambientLight.intensity = 0.95;
+      if (scene && scene.fog) scene.fog.density = 0.042;
+      resetAnalogKnob();
+
+      if (camera) {
+        camera.position.set(0, 1.7, 26);
+        camera.rotation.set(0, 0, 0);
+      }
+
+      if (monsterGroup) {
+        monsterGroup.position.set(0, 0, -18);
+      }
+
+      elementPickups.forEach((item) => {
+        item.collected = false;
+        item.group.visible = true;
+      });
+
+      projectiles.forEach((p) => scene.remove(p.mesh));
+      projectiles.length = 0;
+
+      particles.forEach((pt) => scene.remove(pt.mesh));
+      particles.length = 0;
+
+      updatePlayerHpUI();
+      updateStaminaUI();
+      updateBossHpUI();
+      updateElementSlotsUI();
+
+      ui.bossHud.classList.add('hidden');
+      ui.btnAttack.classList.add('hidden');
+      ui.ventCutsceneHud.classList.add('hidden');
+      ui.missionText.textContent = 'Misi: Kumpulkan 4 elemen (0/4) atau kabur lewat ventilasi';
+
+      state.mode = 'playing';
+      ui.startScreen.classList.add('hidden');
+      ui.pauseScreen.classList.add('hidden');
+      ui.endScreen.classList.add('hidden');
+      ui.hudTop.classList.remove('hidden');
+      ui.hudBottom.classList.remove('hidden');
+      ui.centerReticle.classList.remove('hidden');
+
+      if (canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+
+      showToast('Rumah ini luas... Cari 4 elemen atau temukan ventilasi untuk melarikan diri!', 3500);
+    }
+
+    function pauseGame() {
+      if (state.mode !== 'playing' && state.mode !== 'boss') return;
+      state.previousModeBeforePause = state.mode;
+      state.mode = 'paused';
+      resetAnalogKnob();
+      ui.pauseScreen.classList.remove('hidden');
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+    }
+
+    function resumeGame() {
+      if (state.mode !== 'paused') return;
+      state.mode = state.previousModeBeforePause;
+      ui.pauseScreen.classList.add('hidden');
+      if (canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+    }
+
+    function endGame(outcome) {
+      state.mode = outcome;
+      ui.hudTop.classList.add('hidden');
+      ui.hudBottom.classList.add('hidden');
+      ui.centerReticle.classList.add('hidden');
+      ui.ventCutsceneHud.classList.add('hidden');
+      ui.dangerPulse.style.opacity = '0';
+      ui.heartIcon.classList.remove('heartbeat-anim');
+      ui.endScreen.classList.remove('hidden');
+
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+
+      if (outcome === 'won') {
+        sound.playWin();
+        ui.endBadge.textContent = 'Ending Utama • Kemenangan Elemental';
+        ui.endBadge.className = 'inline-block text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-3 bg-emerald-950/70 text-emerald-300 border border-emerald-700/50';
+        ui.endTitle.textContent = 'Bayangan Terkalahkan!';
+        ui.endDesc.textContent = 'Dengan kekuatan Api, Air, Angin, dan Tanah, kamu berhasil memusnahkan Bayangan Kegelapan dan memurnikan rumah tua ini!';
+      } else if (outcome === 'vent') {
+        sound.playWin();
+        ui.endBadge.textContent = 'Ending Alternatif • Kabur Lewat Ventilasi';
+        ui.endBadge.className = 'inline-block text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-3 bg-sky-950/70 text-sky-300 border border-sky-700/50';
+        ui.endTitle.textContent = 'Selamat Lewat Ventilasi!';
+        ui.endDesc.textContent = 'Alih-alih menghadapi kutukan penuh, kamu menyelinap lewat saluran ventilasi sempit dan menghirup udara bebas di luar rumah.';
+      } else {
+        ui.endBadge.textContent = 'Terperangkap Kegelapan';
+        ui.endBadge.className = 'inline-block text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-3 bg-red-950/70 text-red-300 border border-red-700/50';
+        ui.endTitle.textContent = 'Kamu Kalah';
+        ui.endDesc.textContent = 'Bayangan Kegelapan berhasil menangkapmu di lorong rumah terbengkalai. Atur staminamu dan coba lagi!';
+      }
+    }
+
+    // =========================================================================
+    // 11. LOOP UTAMA ANIMASI, STAMINA, SHAKE KETAKUTAN & AI HANTU HALUS
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function updateGameplay(dt) {
+      state.elapsed += dt;
+
+      if (state.attackCooldownTimer > 0) state.attackCooldownTimer = Math.max(0, state.attackCooldownTimer - dt);
+      if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+      if (state.monsterSlowTimer > 0) state.monsterSlowTimer = Math.max(0, state.monsterSlowTimer - dt);
+      if (state.staminaRegenDelay > 0) state.staminaRegenDelay = Math.max(0, state.staminaRegenDelay - dt);
+
+      // Input gerakan dari Stick Analog + WASD/Panah
+      let moveForward = -state.analogVector.y;
+      let moveRight = state.analogVector.x;
+
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) moveForward += 1;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) moveForward -= 1;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) moveRight += 1;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveRight -= 1;
+
+      const forwardVec = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const rightVec = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+      const wishDir = new THREE.Vector3();
+      wishDir.addScaledVector(forwardVec, moveForward);
+      wishDir.addScaledVector(rightVec, moveRight);
+      const isMoving = wishDir.lengthSq() > 0.002;
+      if (isMoving) {
+        wishDir.normalize();
+      }
+
+      // Logika Lari Cepat & Stamina
+      const wantsSprint = (state.keys['ShiftLeft'] || state.keys['ShiftRight'] || sprintButtonHeld) && isMoving;
+      const canSprint = wantsSprint && !state.exhausted && state.stamina > 1;
+
+      if (canSprint) {
+        state.stamina = Math.max(0, state.stamina - 28 * dt);
+        state.staminaRegenDelay = 0.85;
+        if (state.stamina <= 0.5) {
+          state.exhausted = true;
+          showToast('Stamina habis! Tarik napas sejenak sebelum berlari lagi.', 1800);
+        }
+      } else if (state.staminaRegenDelay <= 0) {
+        const regenRate = state.exhausted ? 16 : 22;
+        state.stamina = Math.min(state.maxStamina, state.stamina + regenRate * dt);
+        if (state.exhausted && state.stamina >= 35) {
+          state.exhausted = false;
+        }
+      }
+      updateStaminaUI();
+
+      const walkSpeed = state.mode === 'boss' ? 6.4 : 5.7;
+      const sprintSpeed = walkSpeed * 1.55;
+      const speed = canSprint ? sprintSpeed : (state.exhausted ? walkSpeed * 0.82 : walkSpeed);
+
+      camera.position.x += wishDir.x * speed * dt;
+      camera.position.z += wishDir.z * speed * dt;
+      resolveWallCollision(camera.position, 0.65);
+
+      // Jarak ke monster untuk efek ketakutan & AI halus
+      const toPlayerX = camera.position.x - monsterGroup.position.x;
+      const toPlayerZ = camera.position.z - monsterGroup.position.z;
+      const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
+
+      const chasePlayer = state.mode === 'boss' || distToPlayer < 16.5;
+      const fearFactor = chasePlayer
+        ? Math.max(0, Math.min(1, 1 - (distToPlayer - 2.0) / 15.5))
+        : Math.max(0, Math.min(0.35, 1 - (distToPlayer - 8.0) / 14.0));
+
+      // Getaran kamera saat ketakutan / dikejar hantu
+      const shakeAmp = fearFactor * (chasePlayer ? 0.042 : 0.012);
+      const shakeX = Math.sin(state.elapsed * 43) * shakeAmp + Math.cos(state.elapsed * 67) * shakeAmp * 0.5;
+      const shakeY = Math.cos(state.elapsed * 51) * shakeAmp;
+      const shakeRoll = Math.sin(state.elapsed * 37) * fearFactor * 0.024;
+
+      // Head-bobbing halus saat berjalan/berlari
+      const bobFreq = canSprint ? 15.5 : 10.5;
+      const bobAmp = isMoving ? (canSprint ? 0.065 : 0.042) : 0;
+      const bobOffset = Math.sin(state.elapsed * bobFreq) * bobAmp;
+
+      camera.position.y = 1.7 + bobOffset + shakeY * 0.6;
+      camera.rotation.set(
+        state.pitch + shakeX * 0.7,
+        state.yaw + shakeY * 0.6,
+        shakeRoll,
+        'YXZ'
+      );
+
+      // Kedipan senter horor ringan
+      if (flashlight) {
+        flashlight.intensity = 3.1 + Math.sin(state.elapsed * 19) * 0.14 + (Math.random() < 0.018 ? -0.9 : 0);
+      }
+
+      // Animasi artefak elemental & auto-pickup saat dekat
+      for (const item of elementPickups) {
+        if (item.collected) continue;
+        item.core.rotation.y += dt * 1.8;
+        item.core.rotation.x += dt * 0.9;
+        item.ring.rotation.z -= dt * 1.4;
+        item.group.position.y = 1.25 + Math.sin(state.elapsed * 3.2 + item.cfg.pos.x) * 0.14;
+
+        const d = Math.hypot(camera.position.x - item.group.position.x, camera.position.z - item.group.position.z);
+        if (d < 2.0) {
+          pickupElement(item);
+        }
+      }
+
+      // Animasi kisi ventilasi & prompt interaksi
+      ventMeshes.forEach((vm, idx) => {
+        vm.light.intensity = 1.2 + Math.sin(state.elapsed * 3.5 + idx) * 0.35;
+      });
+
+      const nearElem = findNearbyElement();
+      const nearVent = findNearbyVent();
+
+      if (nearElem) {
+        ui.interactPrompt.textContent = `Tekan E / Klik untuk mengambil ${nearElem.cfg.emoji} ${nearElem.cfg.name}`;
+        ui.interactPrompt.classList.remove('hidden');
+      } else if (nearVent) {
+        ui.interactPrompt.textContent = `Tekan E / Klik untuk kabur lewat ${nearVent.label} (Ending Alternatif)`;
+        ui.interactPrompt.classList.remove('hidden');
+      } else {
+        ui.interactPrompt.classList.add('hidden');
+      }
+
+      // Pergerakan AI Monster yang dihaluskan (interpolasi kecepatan + rotasi angular)
+      let targetX = monsterGroup.position.x;
+      let targetZ = monsterGroup.position.z;
+
+      if (chasePlayer) {
+        targetX = camera.position.x;
+        targetZ = camera.position.z;
+      } else {
+        const wp = PATROL_POINTS[state.patrolIndex];
+        const dWp = Math.hypot(wp.x - monsterGroup.position.x, wp.z - monsterGroup.position.z);
+        if (dWp < 2.2) {
+          state.patrolIndex = (state.patrolIndex + 1) % PATROL_POINTS.length;
+        }
+        targetX = PATROL_POINTS[state.patrolIndex].x;
+        targetZ = PATROL_POINTS[state.patrolIndex].z;
+      }
+
+      const moveDx = targetX - monsterGroup.position.x;
+      const moveDz = targetZ - monsterGroup.position.z;
+      const moveDist = Math.hypot(moveDx, moveDz) || 0.001;
+
+      const slowFactor = state.monsterSlowTimer > 0 ? 0.5 : 1.0;
+      const desiredSpeed = (state.mode === 'boss' ? 4.5 : (chasePlayer ? 4.35 : 2.85)) * slowFactor;
+
+      const desiredVx = moveDist > 0.25 ? (moveDx / moveDist) * desiredSpeed : 0;
+      const desiredVz = moveDist > 0.25 ? (moveDz / moveDist) * desiredSpeed : 0;
+
+      const smoothFactor = 1 - Math.exp(-5.5 * dt);
+      state.monsterVel.x += (desiredVx - state.monsterVel.x) * smoothFactor;
+      state.monsterVel.z += (desiredVz - state.monsterVel.z) * smoothFactor;
+
+      monsterGroup.position.x += state.monsterVel.x * dt;
+      monsterGroup.position.z += state.monsterVel.z * dt;
+      resolveWallCollision(monsterGroup.position, 0.85);
+
+      const lookTargetX = chasePlayer ? camera.position.x : targetX;
+      const lookTargetZ = chasePlayer ? camera.position.z : targetZ;
+      const targetYaw = Math.atan2(lookTargetX - monsterGroup.position.x, lookTargetZ - monsterGroup.position.z);
+
+      let yawDiff = targetYaw - state.monsterYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      state.monsterYaw += yawDiff * (1 - Math.exp(-7.0 * dt));
+      monsterGroup.rotation.y = state.monsterYaw;
+      monsterGroup.position.y = Math.sin(state.elapsed * 5.2) * 0.08;
+
+      if (monsterLeftEye && monsterRightEye) {
+        const eyePulse = 1 + Math.sin(state.elapsed * 14) * 0.18;
+        monsterLeftEye.scale.setScalar(eyePulse);
+        monsterRightEye.scale.setScalar(eyePulse);
+      }
+
+      // Indikator jarak monster, detak jantung, napas takut & kedipan layar
+      ui.dangerPulse.style.opacity = (fearFactor * (0.42 + 0.36 * Math.sin(state.elapsed * 12))).toFixed(2);
+      sound.updateHeartbeat(dt, fearFactor);
+      sound.updateFearBreath(dt, fearFactor, state.exhausted);
+
+      if (distToPlayer < 7.5 && chasePlayer) {
+        ui.proximityLabel.textContent = '😱 DIKEJAR BAYANGAN! Jantung berdebar!';
+        ui.proximityLabel.className = 'text-red-400 font-bold truncate';
+        ui.heartIcon.classList.add('heartbeat-anim');
+      } else if (chasePlayer) {
+        ui.proximityLabel.textContent = '👁️ Bayangan mengejarmu...';
+        ui.proximityLabel.className = 'text-amber-300 font-medium truncate';
+        ui.heartIcon.classList.add('heartbeat-anim');
+      } else {
+        ui.proximityLabel.textContent = '🕯️ Tenang • Menjelajah rumah';
+        ui.proximityLabel.className = 'text-zinc-400 truncate';
+        ui.heartIcon.classList.remove('heartbeat-anim');
+      }
+
+      // Serangan kontak monster jika terlalu dekat
+      if (distToPlayer < 1.85) {
+        triggerDamageToPlayer(state.mode === 'boss' ? 18 : 24);
+      }
+
+      // Update proyektil serangan elemental ke monster
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const pr = projectiles[i];
+        pr.life -= dt;
+        pr.mesh.position.addScaledVector(pr.vel, dt);
+
+        const dBoss = pr.mesh.position.distanceTo(
+          new THREE.Vector3(monsterGroup.position.x, 1.8, monsterGroup.position.z)
+        );
+
+        if (dBoss < 1.85) {
+          state.bossHp = Math.max(0, state.bossHp - pr.damage);
+          if (pr.elemId === 'water') {
+            state.monsterSlowTimer = 3.2;
+          }
+          updateBossHpUI();
+          spawnBurstParticles(pr.mesh.position, pr.color, 14);
+          sound.playTone(260, 120, 0.14, 'triangle', 0.14);
+
+          scene.remove(pr.mesh);
+          projectiles.splice(i, 1);
+
+          if (state.bossHp <= 0) {
+            endGame('won');
+            return;
+          }
+          continue;
+        }
+
+        if (pr.life <= 0) {
+          scene.remove(pr.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // Update partikel ledakan
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        pt.vel.y -= 9.8 * dt;
+        pt.mesh.rotation.x += dt * 6;
+        pt.mesh.rotation.y += dt * 6;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          particles.splice(i, 1);
+        }
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (!scene || !camera || !renderer) return;
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (state.mode === 'playing' || state.mode === 'boss') {
+        updateGameplay(dt);
+      } else if (state.mode === 'vent_escape') {
+        updateVentEscapeAnimation(dt);
+      } else if (state.mode === 'start') {
+        state.elapsed += dt;
+        camera.position.set(Math.sin(state.elapsed * 0.22) * 12, 2.4, Math.cos(state.elapsed * 0.22) * 12);
+        camera.lookAt(0, 1.4, 0);
+        elementPickups.forEach((item) => {
+          item.core.rotation.y += dt * 1.4;
+          item.ring.rotation.z -= dt * 1.1;
+        });
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 12. INISIALISASI APLIKASI
+    // =========================================================================
+    window.addEventListener('load', () => {
+      initThree();
+      setupControls();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
